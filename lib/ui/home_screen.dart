@@ -289,7 +289,10 @@ class _HomeScreenState extends State<HomeScreen>
     }
     final at = _twitchListAt;
     final stale = at == null || DateTime.now().difference(at) > _followListMaxAge;
-    if (!full && !stale && known != null && known.isNotEmpty) return;
+    // On a TV, Refresh only updates who's live: re-reading the whole list
+    // needs twitch.tv's page, which crashes there. The list comes from the
+    // phone (Sign in from phone) instead.
+    if ((!full || TvMode.isTv) && !stale && known != null && known.isNotEmpty) return;
 
     final job = _twitchListJob ??= _fetchTwitchList(clientId, me).whenComplete(() => _twitchListJob = null);
     if (full || known == null || known.isEmpty) {
@@ -341,6 +344,11 @@ class _HomeScreenState extends State<HomeScreen>
         if (!twitch.isWebLogin) rethrow;
         debugPrint('Helix follows failed ($e), asking through twitch.tv');
         try {
+          // Not on a TV: twitch.tv's page is too heavy for it and crashes
+          // ("Webpage crashed"). The TV gets the list from the phone.
+          if (TvMode.isTv) {
+            throw ApiException('use Sign in from phone on the TV to copy your Twitch follow list');
+          }
           // Through a hidden twitch.tv page, which can pass Twitch's
           // integrity check like the website does.
           final result = await TwitchWeb.instance.followedLogins(login: me, token: token);
