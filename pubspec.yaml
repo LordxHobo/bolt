@@ -61,7 +61,9 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/icon/icon.png"
+  # Android (the Fire TV): just the bolt, no background. Fire TV shows a
+  # sideloaded app's icon small on its own tile, so a dark square looked
+  # like a box inside a box. No adaptive icon, so nothing re-adds one.
+  image_path_android: "assets/icon/icon_android.png"
   remove_alpha_ios: true
   background_color_ios: "#000000"
-  adaptive_icon_background: "assets/icon/icon_background.png"
-  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
