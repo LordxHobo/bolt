@@ -86,7 +86,8 @@ jobs:
   ios-intel:
     name: iOS (Intel Mac, no Apple-chip Mac was free)
     needs: ios
-    if: ${{ !cancelled() && needs.ios.result == 'cancelled' }}
+    # always(): a dropped job makes GitHub treat the run as cancelled, which would skip this.
+    if: ${{ always() && needs.ios.result == 'cancelled' }}
     uses: ./.github/workflows/ios.yml
     with:
       runner: macos-15-intel
