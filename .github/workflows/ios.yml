@@ -93,6 +93,9 @@ jobs:
       - name: Archive for TestFlight
         if: github.ref == 'refs/heads/main' && env.ASC_KEY_ID != ''
         run: |
+          # Bolt's own ID on the app only (not on the libraries inside it, which Apple refuses).
+          sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = io.github.relayapp.relay;/PRODUCT_BUNDLE_IDENTIFIER = $TESTFLIGHT_BUNDLE_ID;/g" ios/Runner.xcodeproj/project.pbxproj
+          grep -c "PRODUCT_BUNDLE_IDENTIFIER = $TESTFLIGHT_BUNDLE_ID;" ios/Runner.xcodeproj/project.pbxproj
           status=0
           xcodebuild \
             -workspace ios/Runner.xcworkspace \
@@ -102,7 +105,6 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build/Bolt.xcarchive \
             DEVELOPMENT_TEAM=$TEAM_ID \
-            PRODUCT_BUNDLE_IDENTIFIER=$TESTFLIGHT_BUNDLE_ID \
             CODE_SIGN_STYLE=Automatic \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
