@@ -155,6 +155,14 @@ void _ios() {
   }
   // Keep playing (and allow picture-in-picture) when Relay is in the
   // background.
+  // TestFlight: Bolt only uses standard encryption (HTTPS), so App Store
+  // Connect doesn't need to ask about export rules for every build.
+  if (!s.contains('ITSAppUsesNonExemptEncryption')) {
+    s = s.replaceFirst(
+      RegExp(r'</dict>\s*</plist>\s*$'),
+      '\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n</dict>\n</plist>\n',
+    );
+  }
   if (!s.contains('UIBackgroundModes')) {
     s = s.replaceFirst(
       RegExp(r'</dict>\s*</plist>\s*$'),

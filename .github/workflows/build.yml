@@ -68,8 +68,16 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
 
   ios:
-    name: iOS IPA (unsigned)
+    name: iOS IPA (unsigned) + TestFlight
     runs-on: macos-15
+    # TestFlight: the App Store Connect API key (Users and Access → Integrations → App Store Connect API),
+    # the same one Drift uses. Without these secrets the TestFlight steps are skipped.
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM_ID: 955XV6GHVT
+      TESTFLIGHT_BUNDLE_ID: com.lordxhobo.bolt
     steps:
       - uses: actions/checkout@v5
 
@@ -113,7 +121,11 @@ jobs:
           ls packages/relay_native_player/ios/Frameworks/AmazonIVSPlayer.xcframework
 
       - name: Build iOS app (no signing)
-        run: flutter build ios --release --no-codesign --dart-define=RELAY_BUILD=${GITHUB_SHA::7}
+        # Build number = run number, so every TestFlight upload is newer than the last.
+        run: >
+          flutter build ios --release --no-codesign
+          --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+          --dart-define=RELAY_BUILD=${GITHUB_SHA::7}
 
       - name: Package IPA
         run: |
@@ -125,3 +137,67 @@ jobs:
         with:
           name: relay-ios-${{ github.run_number }}
           path: relay-unsigned.ipa
+
+      # TestFlight: archived unsigned (with Bolt's own App ID), then signed while uploading with Apple's
+      # cloud-managed distribution certificate through the API key. Nothing is made or revoked on the
+      # account (signing the archive itself makes a development certificate per throwaway Mac, which
+      # Apple refuses after the first), so SideStore's certificate is never touched. The build shows up
+      # in TestFlight once Apple has processed it (usually 5–15 minutes).
+      - name: Archive for TestFlight
+        if: github.ref == 'refs/heads/main' && env.ASC_KEY_ID != ''
+        run: |
+          status=0
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Bolt.xcarchive \
+            DEVELOPMENT_TEAM=$TEAM_ID \
+            PRODUCT_BUNDLE_IDENTIFIER=$TESTFLIGHT_BUNDLE_ID \
+            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive > archive.log 2>&1 || status=$?
+          grep -E "\*\* ARCHIVE" archive.log || true
+          if [ "$status" -ne 0 ] || ! grep -q "ARCHIVE SUCCEEDED" archive.log; then
+            grep -E "error:|Signing|provisioning" -A3 archive.log | grep -v "^--$" | head -80 || true
+            exit 1
+          fi
+
+      - name: Upload to TestFlight
+        if: github.ref == 'refs/heads/main' && env.ASC_KEY_ID != ''
+        run: |
+          mkdir -p ~/private_keys
+          printf '%s\n' "$ASC_KEY_P8" > ~/private_keys/AuthKey_$ASC_KEY_ID.p8
+          cat > ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          status=0
+          xcodebuild -exportArchive \
+            -archivePath build/Bolt.xcarchive \
+            -exportOptionsPlist ExportOptions.plist \
+            -exportPath build/testflight \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath ~/private_keys/AuthKey_$ASC_KEY_ID.p8 \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > upload.log 2>&1 || status=$?
+          tail -25 upload.log
+          if [ "$status" -ne 0 ] || grep -qE "EXPORT FAILED|error:" upload.log; then exit 1; fi
+
+      - name: Forget the key
+        if: always()
+        run: rm -rf ~/private_keys
