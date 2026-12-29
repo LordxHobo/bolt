@@ -10,8 +10,8 @@ on:
       runner:
         description: "Mac to build the iPhone app on (pick another if one kind sits in the queue)"
         type: choice
-        default: macos-26
-        options: [macos-26, macos-15, macos-latest, macos-15-intel]
+        default: macos-15-intel
+        options: [macos-15-intel, macos-26, macos-15, macos-latest]
 
 env:
   FLUTTER_VERSION: "3.47.6"
@@ -75,7 +75,8 @@ jobs:
 
   ios:
     name: iOS IPA (unsigned) + TestFlight
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    # Intel by default: slower, but GitHub's Apple-chip Macs often sit in a queue.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 45
     # TestFlight: the App Store Connect API key (Users and Access → Integrations → App Store Connect API),
     # the same one Drift uses. Without these secrets the TestFlight steps are skipped.
